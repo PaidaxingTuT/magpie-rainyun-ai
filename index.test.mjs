@@ -223,7 +223,7 @@ describe("provider.models hook", () => {
 })
 
 describe("auth.usage hook", () => {
-  test("prefers /api/usage/token/ and shows real remaining balance even for unlimited keys", async () => {
+  test("prefers /api/usage/token/ and reads user_quota for unlimited keys without benching on 0", async () => {
     const fetchImpl = fakeFetch((url) => {
       if (url.endsWith("/api/usage/token/")) {
         return jsonRes(200, {
@@ -231,10 +231,11 @@ describe("auth.usage hook", () => {
           message: "ok",
           data: {
             object: "token_usage",
-            total_granted: 5000000,
+            total_granted: 0,
             total_used: 183561,
-            total_available: 4816439,
+            total_available: 0,
             unlimited_quota: true,
+            user_quota: { total_available: 4816439 },
             expires_at: 0,
           },
         })
@@ -258,6 +259,20 @@ describe("auth.usage hook", () => {
     assert.equal(card.windows[1].name, "已用额度")
     assert.equal(card.windows[1].display, "¥2.68")
     assert.equal(card.windows[1].aside, true)
+
+    // When unlimited_quota is true and user_quota is absent, total_available=0 must NOT emit balance:0
+    const fetchNoUserQuota = fakeFetch((url) => {
+      if (url.endsWith("/api/usage/token/")) {
+        return jsonRes(200, {
+          code: true,
+          data: { total_granted: 0, total_used: 183561, total_available: 0, unlimited_quota: true },
+        })
+      }
+      return jsonRes(200, { data: { quota_display_type: "CNY", quota_per_unit: 500000, usd_exchange_rate: 7.3 } })
+    })
+    const card2 = await createPlugin({ fetchImpl: fetchNoUserQuota }).auth.usage(async () => sampleAuth)
+    assert.equal(card2.windows.length, 1)
+    assert.equal(card2.windows[0].name, "已用额度")
   })
 
   test("falls back to /v1/dashboard/billing/* when /api/usage/token/ returns 404", async () => {

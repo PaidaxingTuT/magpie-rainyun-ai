@@ -377,15 +377,31 @@ function createPlugin({ fetchImpl = globalThis.fetch, options = {}, now = Date.n
             tokenBody = null
           }
           const data = isObject(tokenBody?.data) ? tokenBody.data : null
-          if (data && (nonNeg(Number(data.total_available)) || nonNeg(Number(data.total_granted)))) {
+          if (data && (nonNeg(Number(data.total_available)) || nonNeg(Number(data.total_granted)) || isObject(data.user_quota))) {
             const unlimited = data.unlimited_quota === true
-            const availQuota = Number(data.total_available)
+            const keyAvailQuota = Number(data.total_available)
+            const userAvailQuota = isObject(data.user_quota) ? Number(data.user_quota.total_available) : NaN
             const usedQuota = Number(data.total_used)
             const grantedQuota = Number(data.total_granted)
             const expiresAt = Number(data.expires_at)
             const until = positive(expiresAt) ? new Date(expiresAt * 1000).toISOString() : undefined
 
-            const availUsd = nonNeg(availQuota) ? availQuota / quotaPerUnit : undefined
+            // Match New API's effective balance semantics:
+            // - For unlimited keys, token.total_available is often 0; the real balance lives in user_quota.total_available.
+            // - For limited keys, effective balance is min(token.total_available, user_quota.total_available).
+            let effectiveAvailQuota
+            if (unlimited) {
+              if (nonNeg(userAvailQuota)) effectiveAvailQuota = userAvailQuota
+              else if (positive(keyAvailQuota)) effectiveAvailQuota = keyAvailQuota
+            } else if (nonNeg(keyAvailQuota) && nonNeg(userAvailQuota)) {
+              effectiveAvailQuota = Math.min(keyAvailQuota, userAvailQuota)
+            } else if (nonNeg(keyAvailQuota)) {
+              effectiveAvailQuota = keyAvailQuota
+            } else if (nonNeg(userAvailQuota)) {
+              effectiveAvailQuota = userAvailQuota
+            }
+
+            const availUsd = effectiveAvailQuota !== undefined ? effectiveAvailQuota / quotaPerUnit : undefined
             const usedUsd = nonNeg(usedQuota) ? usedQuota / quotaPerUnit : 0
             const grantedUsd = nonNeg(grantedQuota) ? grantedQuota / quotaPerUnit : undefined
 
