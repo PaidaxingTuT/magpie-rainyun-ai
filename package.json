@@ -1,0 +1,48 @@
+{
+  "name": "opencode-rainyun-auth",
+  "version": "0.1.0",
+  "description": "Rainyun AI (雨云 AI, ai.rainyun.com) provider plugin for Magpie and OpenCode: API key sign-in, live per-key model catalog across OpenAI Chat / Responses / Anthropic Messages, and New API balance/quota card",
+  "type": "module",
+  "main": "./opencode.mjs",
+  "exports": {
+    ".": "./opencode2.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "opencode.mjs",
+    "opencode2.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "magpie",
+    "magpie-plugin",
+    "rainyun",
+    "rainyun-ai",
+    "new-api"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/PaidaxingTuT/magpie-rainyun-ai#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PaidaxingTuT/magpie-rainyun-ai.git"
+  },
+  "scripts": {
+    "test": "node --test index.test.mjs",
+    "lint": "node --check index.mjs && node --check opencode.mjs && node --check opencode2.mjs"
+  },
+  "magpie": {
+    "name": "雨云 AI (Rainyun)",
+    "icon": "https://www.rainyun.com/favicon.ico",
+    "options": {
+      "baseUrl": "",
+      "currency": "auto"
+    },
+    "summary": {
+      "zh": "雨云 AI（ai.rainyun.com）接入 Magpie：API Key 快捷/校验登录，自动拉取模型并匹配 OpenAI/Anthropic 协议，卡片展示余额与额度。",
+      "en": "Rainyun AI (ai.rainyun.com) for Magpie & OpenCode: API key sign-in, live per-key models across Chat/Responses/Messages, and balance/quota card."
+    }
+  }
+}
