@@ -1,6 +1,6 @@
 {
   "name": "opencode-rainyun-auth",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Rainyun AI (雨云 AI, ai.rainyun.com) provider plugin for Magpie and OpenCode: API key sign-in, live per-key model catalog across OpenAI Chat / Responses / Anthropic Messages, and New API balance/quota card",
   "type": "module",
   "main": "./opencode.mjs",
@@ -34,7 +34,7 @@
     "lint": "node --check index.mjs && node --check opencode.mjs && node --check opencode2.mjs"
   },
   "magpie": {
-    "name": "雨云 AI (Rainyun)",
+    "name": "雨云 AI",
     "icon": "https://www.rainyun.com/favicon.ico",
     "options": {
       "baseUrl": "",

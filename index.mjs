@@ -10,7 +10,7 @@
 //   - GET  /api/status                         (public currency & exchange rate metadata)
 
 const ID = "rainyun"
-const NAME = "雨云 AI (Rainyun)"
+const NAME = "雨云 AI"
 const DEFAULT_BASE = "https://ai.rainyun.com/v1"
 
 const CHAT = "@ai-sdk/openai-compatible"
