@@ -223,8 +223,46 @@ describe("provider.models hook", () => {
 })
 
 describe("auth.usage hook", () => {
-  test("reports CNY balance and key usage using /api/status exchange rate", async () => {
+  test("prefers /api/usage/token/ and shows real remaining balance even for unlimited keys", async () => {
     const fetchImpl = fakeFetch((url) => {
+      if (url.endsWith("/api/usage/token/")) {
+        return jsonRes(200, {
+          code: true,
+          message: "ok",
+          data: {
+            object: "token_usage",
+            total_granted: 5000000,
+            total_used: 183561,
+            total_available: 4816439,
+            unlimited_quota: true,
+            expires_at: 0,
+          },
+        })
+      }
+      if (url.endsWith("/api/status")) {
+        return jsonRes(200, {
+          success: true,
+          data: { quota_display_type: "CNY", quota_per_unit: 500000, usd_exchange_rate: 7.3 },
+        })
+      }
+      throw new Error(`unexpected url ${url}`)
+    })
+    const plugin = createPlugin({ fetchImpl })
+    const card = await plugin.auth.usage(async () => sampleAuth)
+    assert.equal(card.kind, "balance")
+    assert.equal(card.plan, "按量计费（无限额度）")
+    assert.equal(card.windows.length, 2)
+    assert.equal(card.windows[0].name, "剩余额度")
+    assert.equal(card.windows[0].unit, "CNY")
+    assert.equal(card.windows[0].balance, 70.32)
+    assert.equal(card.windows[1].name, "已用额度")
+    assert.equal(card.windows[1].display, "¥2.68")
+    assert.equal(card.windows[1].aside, true)
+  })
+
+  test("falls back to /v1/dashboard/billing/* when /api/usage/token/ returns 404", async () => {
+    const fetchImpl = fakeFetch((url) => {
+      if (url.endsWith("/api/usage/token/")) return jsonRes(404, {})
       if (url.endsWith("/dashboard/billing/subscription")) {
         return jsonRes(200, { hard_limit_usd: 10, access_until: 1800000000 })
       }
@@ -250,8 +288,9 @@ describe("auth.usage hook", () => {
     assert.equal(card.windows[1].aside, true)
   })
 
-  test("handles unlimited quota sentinel cleanly without fake 0% meter", async () => {
+  test("handles unlimited quota sentinel cleanly on billing fallback without fake 0% meter", async () => {
     const fetchImpl = fakeFetch((url) => {
+      if (url.endsWith("/api/usage/token/")) return jsonRes(404, {})
       if (url.endsWith("/dashboard/billing/subscription")) {
         return jsonRes(200, { hard_limit_usd: UNLIMITED_SENTINEL })
       }
@@ -272,8 +311,9 @@ describe("auth.usage hook", () => {
     assert.equal(card.windows[0].aside, true)
   })
 
-  test("falls back to /v1/models when billing endpoints return 404", async () => {
+  test("falls back to /v1/models when all billing endpoints return 404", async () => {
     const fetchImpl = fakeFetch((url) => {
+      if (url.endsWith("/api/usage/token/")) return jsonRes(404, {})
       if (url.includes("/dashboard/billing/")) return jsonRes(404, {})
       if (url.endsWith("/api/status")) return jsonRes(200, { data: {} })
       if (url.endsWith("/models")) return jsonRes(200, { data: [{ id: "deepseek-chat" }] })

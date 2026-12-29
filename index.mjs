@@ -20,6 +20,7 @@ const MESSAGES = "@ai-sdk/anthropic"
 const TIMEOUT_MS = 15_000
 const STATUS_TTL = 6 * 60 * 60 * 1000
 const UNLIMITED_SENTINEL = 100_000_000
+const DEFAULT_QUOTA_PER_UNIT = 500_000
 const DEFAULT_CNY_RATE = 7.3
 
 // Non-chat utility models filtered out of the text/multimodal chat catalog.
@@ -238,6 +239,17 @@ async function fetchBilling(fetchImpl, base, key, path) {
   })
 }
 
+async function fetchTokenUsage(fetchImpl, base, key) {
+  return await fetchImpl(`${originOf(base)}/api/usage/token/`, {
+    headers: {
+      authorization: `Bearer ${key}`,
+      accept: "application/json",
+    },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    redirect: "error",
+  })
+}
+
 function formatMoney(amount, unit) {
   const value = nonNeg(amount) ? amount : 0
   const prefix = unit === "CNY" ? "¥" : "$"
@@ -332,12 +344,95 @@ function createPlugin({ fetchImpl = globalThis.fetch, options = {}, now = Date.n
         if (!key) return {}
         const base = baseOf(auth)
 
-        let subRes, usageRes, status
+        // Prefer New API's /api/usage/token/ endpoint: it returns real account
+        // remaining quota even for keys with unlimited_quota enabled.
+        let tokenRes, status
         try {
-          ;[subRes, usageRes, status] = await Promise.all([
+          ;[tokenRes, status] = await Promise.all([fetchTokenUsage(fetchImpl, base, key), readStatus(base)])
+        } catch (err) {
+          return {
+            error: `雨云 AI 网关不可达：${err?.cause?.code || err?.message || "网络错误"}`,
+            windows: [],
+          }
+        }
+
+        if (tokenRes.status === 401) {
+          return {
+            error: "雨云 AI 拒绝了该 API Key（HTTP 401），请重新登录",
+            signIn: "expired",
+            windows: [],
+          }
+        }
+
+        const { unit, rate } = resolveCurrency(status)
+        const quotaPerUnit = positive(Number(status?.quota_per_unit))
+          ? Number(status.quota_per_unit)
+          : DEFAULT_QUOTA_PER_UNIT
+
+        if (tokenRes.ok) {
+          let tokenBody
+          try {
+            tokenBody = await tokenRes.json()
+          } catch {
+            tokenBody = null
+          }
+          const data = isObject(tokenBody?.data) ? tokenBody.data : null
+          if (data && (nonNeg(Number(data.total_available)) || nonNeg(Number(data.total_granted)))) {
+            const unlimited = data.unlimited_quota === true
+            const availQuota = Number(data.total_available)
+            const usedQuota = Number(data.total_used)
+            const grantedQuota = Number(data.total_granted)
+            const expiresAt = Number(data.expires_at)
+            const until = positive(expiresAt) ? new Date(expiresAt * 1000).toISOString() : undefined
+
+            const availUsd = nonNeg(availQuota) ? availQuota / quotaPerUnit : undefined
+            const usedUsd = nonNeg(usedQuota) ? usedQuota / quotaPerUnit : 0
+            const grantedUsd = nonNeg(grantedQuota) ? grantedQuota / quotaPerUnit : undefined
+
+            const windows = []
+            if (availUsd !== undefined && availUsd < UNLIMITED_SENTINEL) {
+              windows.push({
+                name: "剩余额度",
+                balance: roundMoney(availUsd * rate),
+                unit,
+              })
+            }
+            if (unlimited) {
+              if (nonNeg(usedQuota)) {
+                windows.push({
+                  name: "已用额度",
+                  display: formatMoney(usedUsd * rate, unit),
+                  aside: true,
+                })
+              }
+            } else if (grantedUsd !== undefined && grantedUsd > 0 && grantedUsd < UNLIMITED_SENTINEL) {
+              const limit = roundMoney(grantedUsd * rate)
+              const usedAmount = roundMoney(usedUsd * rate)
+              windows.push({
+                name: "密钥用量",
+                used: Math.min(100, Math.max(0, (usedAmount / limit) * 100)),
+                amount: usedAmount,
+                limit,
+                unit,
+                aside: true,
+              })
+            }
+
+            return {
+              kind: "balance",
+              plan: unlimited ? "按量计费（无限额度）" : "按量计费",
+              ...(until ? { until } : {}),
+              windows,
+            }
+          }
+        }
+
+        // Fall back to OpenAI-compatible /v1/dashboard/billing/* endpoints.
+        let subRes, usageRes
+        try {
+          ;[subRes, usageRes] = await Promise.all([
             fetchBilling(fetchImpl, base, key, "/dashboard/billing/subscription"),
             fetchBilling(fetchImpl, base, key, "/dashboard/billing/usage"),
-            readStatus(base),
           ])
         } catch (err) {
           return {
@@ -392,7 +487,6 @@ function createPlugin({ fetchImpl = globalThis.fetch, options = {}, now = Date.n
           }
         }
 
-        const { unit, rate } = resolveCurrency(status)
         const rawLimit = Number(subBody?.hard_limit_usd ?? subBody?.soft_limit_usd ?? subBody?.system_hard_limit_usd)
         const rawUsedCents = Number(usageBody?.total_usage)
         const usedUsd = nonNeg(rawUsedCents) ? rawUsedCents / 100 : 0
