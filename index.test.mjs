@@ -129,35 +129,15 @@ describe("auth.methods & auth.loader", () => {
     assert.deepEqual(await plugin.auth.loader(async () => undefined), {})
   })
 
-  test("verified sign-in method validates key against /v1/models and generates accountId", async () => {
-    const fetchImpl = fakeFetch((url) => {
-      assert.equal(url, `${DEFAULT_BASE}/models`)
-      return jsonRes(200, { object: "list", data: [{ id: "deepseek-chat" }] })
-    })
-    const plugin = createPlugin({ fetchImpl })
-    const verified = plugin.auth.methods[1]
-    assert.equal(verified.type, "api")
-    const res = await verified.authorize({ apiKey: "sk-valid-key" })
-    assert.equal(res.type, "success")
-    assert.equal(res.key, "sk-valid-key")
-    assert.match(res.accountId, /^rainyun-[0-9a-f]{8}$/)
-    assert.equal(fetchImpl.calls[0].init.headers.authorization, "Bearer sk-valid-key")
-  })
-
-  test("verified sign-in fails cleanly on 401 or network error", async () => {
-    const plugin401 = createPlugin({ fetchImpl: fakeFetch(() => jsonRes(401, { error: { message: "Invalid token" } })) })
-    const failed401 = await plugin401.auth.methods[1].authorize({ apiKey: "sk-bad" })
-    assert.equal(failed401.type, "failed")
-    assert.match(failed401.error, /401/)
-
-    const pluginErr = createPlugin({
-      fetchImpl: async () => {
-        throw new Error("ECONNREFUSED")
+  test("exposes a single API key sign-in method", () => {
+    const plugin = createPlugin()
+    assert.deepEqual(plugin.auth.methods, [
+      {
+        type: "api",
+        label: "雨云 AI API Key",
+        placeholder: "sk-…",
       },
-    })
-    const failedNet = await pluginErr.auth.methods[1].authorize({ apiKey: "sk-net" })
-    assert.equal(failedNet.type, "failed")
-    assert.match(failedNet.error, /ECONNREFUSED/)
+    ])
   })
 })
 

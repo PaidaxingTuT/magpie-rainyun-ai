@@ -4,10 +4,8 @@
 
 ## 功能特性
 
-- **零依赖，兼容 Magpie / OpenCode 1.x / OpenCode 2.x**：原生 ESM，使用 Node / Bun 内置 `fetch` 与 `node:crypto`。
-- **两种 API Key 登录方式**：
-  - **快捷接入**：直接粘贴雨云控制台生成的 API Key（`sk-…`）即可保存。
-  - **在线校验**：保存前自动调用 `GET /v1/models` 验证密钥可用性，并支持填写自定义网关地址，按密钥指纹生成独立 `accountId`，方便同时挂载基础版 / 专业版多把密钥。
+- **零依赖，兼容 Magpie / OpenCode 1.x / OpenCode 2.x**：原生 ESM，仅使用 Node / Bun 内置 `fetch`。
+- **API Key 一键接入**：直接粘贴雨云控制台生成的 API Key（`sk-…`）即可保存使用。
 - **动态模型列表与多协议适配**：
   - 自动拉取当前 API Key 允许调用的模型（遵循雨云控制台的模型白名单）。
   - 自动过滤非对话模型（如 Embedding / Rerank / 文生图 / 文生视频 / TTS 等）。

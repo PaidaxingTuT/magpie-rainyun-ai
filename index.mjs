@@ -9,8 +9,6 @@
 //   - GET  /v1/dashboard/billing/usage         (New API key/account spend)
 //   - GET  /api/status                         (public currency & exchange rate metadata)
 
-import { createHash } from "node:crypto"
-
 const ID = "rainyun"
 const NAME = "雨云 AI (Rainyun)"
 const DEFAULT_BASE = "https://ai.rainyun.com/v1"
@@ -109,10 +107,6 @@ function originOf(base) {
 function keyOf(auth) {
   const raw = typeof auth?.key === "string" ? auth.key : typeof auth?.apiKey === "string" ? auth.apiKey : ""
   return raw.trim()
-}
-
-function keyFingerprint(key) {
-  return createHash("sha256").update(key).digest("hex").slice(0, 8)
 }
 
 function prettyName(id) {
@@ -320,66 +314,8 @@ function createPlugin({ fetchImpl = globalThis.fetch, options = {}, now = Date.n
       methods: [
         {
           type: "api",
-          label: "雨云 AI API Key（快捷接入）",
+          label: "雨云 AI API Key",
           placeholder: "sk-…",
-        },
-        {
-          type: "api",
-          label: "雨云 AI API Key（在线校验）",
-          prompts: [
-            {
-              type: "password",
-              key: "apiKey",
-              message: "雨云 AI API Key（控制台 → AI 大模型 → API Key 管理）",
-              placeholder: "sk-…",
-            },
-            {
-              type: "text",
-              key: "baseUrl",
-              message: "网关地址（留空使用默认 https://ai.rainyun.com/v1）",
-              placeholder: DEFAULT_BASE,
-              required: false,
-            },
-          ],
-          async authorize(input) {
-            try {
-              const apiKey = typeof input?.apiKey === "string" ? input.apiKey.trim() : ""
-              if (!apiKey) return { type: "failed", error: "请填写雨云 AI API Key" }
-              const base = normalizeBase(input?.baseUrl || defaultBase)
-              let res
-              try {
-                res = await fetchModels(fetchImpl, base, apiKey)
-              } catch (err) {
-                return { type: "failed", error: `无法连接雨云 AI 网关：${err?.cause?.code || err?.message || "网络错误"}` }
-              }
-              if (res.status === 401 || res.status === 403) {
-                return { type: "failed", error: `雨云 AI 拒绝了该 API Key（HTTP ${res.status}），请检查密钥是否正确` }
-              }
-              if (!res.ok) {
-                return { type: "failed", error: `雨云 AI 网关返回异常（HTTP ${res.status}）` }
-              }
-              let body
-              try {
-                body = await res.json()
-              } catch {
-                return { type: "failed", error: "雨云 AI 返回的模型列表格式无效" }
-              }
-              if (!Array.isArray(body?.data)) {
-                return { type: "failed", error: "雨云 AI 未返回有效的模型列表" }
-              }
-              const host = new URL(base).host
-              const fp = keyFingerprint(apiKey)
-              const accountId = base === DEFAULT_BASE ? `rainyun-${fp}` : `${host} · ${fp}`
-              return {
-                type: "success",
-                key: apiKey,
-                ...(base !== DEFAULT_BASE ? { baseUrl: base } : {}),
-                accountId,
-              }
-            } catch (err) {
-              return { type: "failed", error: err?.message || "校验失败" }
-            }
-          },
         },
       ],
 
